@@ -15,7 +15,7 @@ High-concurrency backend for food order dispatch, rider location ingestion, live
 | Requirement | Status | Notes |
 |---|---|---|
 | M1 Auth, roles, validation, unified error format, `/docs` | Implemented | JWT HS256, `customer`/`restaurant`/`rider`/`admin`, `POST /api/eval/actors` |
-| M2 Order state machine & idempotent creation | Planned | Strict transitions, cancellation rules, `Idempotency-Key` |
+| M2 Order state machine & idempotent creation | Implemented | Strict transitions, cancellation rules, advisory-locked `Idempotency-Key`, transactional outbox |
 | M3 Rider locations (Redis GEO + 60s offline detection) | Planned | Redis hot path + batched history flush |
 | M4 Async dispatch queue & concurrency safety | Planned | Redis Streams + outbox + PostgreSQL row locks & constraints |
 | M5 Live tracking (SSE) & ETA | Planned | `GET /api/orders/:id/track` + Redis Pub/Sub |

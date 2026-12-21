@@ -23,7 +23,7 @@ public record AppProperties(
 
     public record Dispatch(boolean runWorkerInProcess, int offerTtlSeconds, List<Double> searchRadiiKm) {}
 
-    public record Location(int offlineThresholdSeconds) {}
+    public record Location(int offlineThresholdSeconds, long sweepIntervalMs, long flushIntervalMs) {}
 
     public record Cors(List<String> allowedOrigins) {}
 }

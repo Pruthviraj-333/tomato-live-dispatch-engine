@@ -82,5 +82,9 @@ app:
     search-radii-km: ${DISPATCH_SEARCH_RADII_KM:3,6,10}
   location:
     offline-threshold-seconds: ${LOCATION_OFFLINE_THRESHOLD_SECONDS:60}
+    sweep-interval-ms: ${LOCATION_SWEEP_INTERVAL_MS:5000}
+    flush-interval-ms: ${LOCATION_FLUSH_INTERVAL_MS:30000}
+  scheduling:
+    enabled: ${APP_SCHEDULING_ENABLED:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:*}

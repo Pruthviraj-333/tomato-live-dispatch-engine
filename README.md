@@ -14,15 +14,15 @@ High-concurrency backend for food order dispatch, rider location ingestion, live
 ## Feature Status
 | Requirement | Status | Notes |
 |---|---|---|
-| M1 Auth, roles, validation, unified error format, `/docs` | Done (Day 1) | JWT HS256, `customer`/`restaurant`/`rider`/`admin`, `POST /api/eval/actors` |
-| M2 Order state machine & idempotent creation | Planned (Day 2) | `V2` migration + `Idempotency-Key` |
-| M3 Rider locations (Redis GEO + 60s offline detection) | Planned (Day 3) | Hot path in Redis + cold batch flush |
-| M4 Async dispatch queue & concurrency safety | Planned (Day 3) | Redis Streams + outbox + Postgres row locks & constraints |
-| M5 Live tracking (SSE) & ETA | Planned (Day 4) | `GET /api/orders/:id/track` + Redis Pub/Sub |
-| M6 Payment webhook (HMAC-SHA256 + replay/idempotency) | Planned (Day 2) | Raw bytes verification |
-| M7 AI support (Groq tool calls + delay classifier) | Planned (Day 4) | Never invents statuses |
-| Bonus: Batching, Surge, Rate Limiting | Planned (Day 5) | 2-order route batching, geohash surge, Redis Lua sliding window |
-| G1 Integration race tests & G2 Simulator | Planned (Day 6) | Testcontainers + 100-rider / 300-order stress run |
+| M1 Auth, roles, validation, unified error format, `/docs` | Implemented | JWT HS256, `customer`/`restaurant`/`rider`/`admin`, `POST /api/eval/actors` |
+| M2 Order state machine & idempotent creation | Planned | Strict transitions, cancellation rules, `Idempotency-Key` |
+| M3 Rider locations (Redis GEO + 60s offline detection) | Planned | Redis hot path + batched history flush |
+| M4 Async dispatch queue & concurrency safety | Planned | Redis Streams + outbox + PostgreSQL row locks & constraints |
+| M5 Live tracking (SSE) & ETA | Planned | `GET /api/orders/:id/track` + Redis Pub/Sub |
+| M6 Payment webhook (HMAC-SHA256 + replay/idempotency) | Planned | Raw body verification, replay window, event dedupe |
+| M7 AI support (Groq tool calls + delay classifier) | Planned | Grounded in live order state, never invents statuses |
+| Bonus: Batching, Surge, Rate Limiting | Planned | 2-order route batching, geohash surge, Redis Lua sliding window |
+| G1 Integration race tests & G2 Simulator | Planned | Testcontainers + 100-rider / 300-order stress run |
 
 ## Quick Start (Local)
 
@@ -57,7 +57,7 @@ See [`.env.example`](.env.example) for the complete list. Key deployment flags:
 - `AI_BASE_URL=https://api.groq.com/openai/v1`, `AI_API_KEY`, `AI_MODEL=llama-3.3-70b-versatile`
 
 ## Test Logins
-Seeded demo logins will be added in Day 2 alongside sample restaurants and orders. During evaluation, test actors are created dynamically via `POST /api/eval/actors`.
+Seeded demo credentials will be documented here once demo data seeding is enabled. During evaluation, test actors are provisioned dynamically via `POST /api/eval/actors`.
 
 ## AI Usage Log
 See [`AI_USAGE_LOG.md`](AI_USAGE_LOG.md).

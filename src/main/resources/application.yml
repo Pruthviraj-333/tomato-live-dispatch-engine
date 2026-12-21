@@ -1,0 +1,86 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  tomcat:
+    connection-timeout: 10s
+
+spring:
+  application:
+    name: tomato-live
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: false
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/tomato_live}
+    username: ${DB_USERNAME:tomato}
+    password: ${DB_PASSWORD:tomato_dev_password}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 5000
+      idle-timeout: 300000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+      connect-timeout: 3s
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    path: /openapi.json
+  swagger-ui:
+    path: /docs
+    display-request-duration: true
+    try-it-out-enabled: true
+    operations-sorter: method
+    tags-sorter: alpha
+
+logging:
+  pattern:
+    console: "%d{ISO8601} %-5level [%thread] [req=%X{requestId:-none}] %logger{36} - %msg%n"
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    ttl-seconds: ${JWT_TTL_SECONDS:86400}
+    issuer: tomato-live
+  eval:
+    enabled: ${ENABLE_EVAL_HOOKS:false}
+  payment:
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
+    tolerance-seconds: ${PAYMENT_WEBHOOK_TOLERANCE_SECONDS:300}
+  ai:
+    base-url: ${AI_BASE_URL:https://api.groq.com/openai/v1}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:llama-3.3-70b-versatile}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:12}
+  dispatch:
+    run-worker-in-process: ${DISPATCH_RUN_WORKER_IN_PROCESS:true}
+    offer-ttl-seconds: ${DISPATCH_OFFER_TTL_SECONDS:30}
+    search-radii-km: ${DISPATCH_SEARCH_RADII_KM:3,6,10}
+  location:
+    offline-threshold-seconds: ${LOCATION_OFFLINE_THRESHOLD_SECONDS:60}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:*}

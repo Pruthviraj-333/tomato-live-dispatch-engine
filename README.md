@@ -1,0 +1,63 @@
+# Tomato Live — Order Dispatch & Live Tracking Backend
+
+High-concurrency backend for food order dispatch, rider location ingestion, live SSE order tracking, signed payment webhooks, and grounded AI support.
+
+## Tech Stack
+- **Language / Runtime:** Java 21 (Virtual Threads enabled)
+- **Framework:** Spring Boot 3.4 (MVC, Security, Validation, JDBC, Actuator)
+- **Database:** PostgreSQL 16 + `JdbcClient` + Flyway SQL migrations
+- **Cache / GEO / Queue / PubSub:** Redis 7 (GEO, ZSET heartbeat, Streams dispatch queue, Pub/Sub, Lua rate limiter)
+- **API Docs:** OpenAPI 3.1 / Swagger UI at `/docs` (`/openapi.json`)
+- **AI Support:** Groq OpenAI-compatible tool-calling API (with grounded deterministic fallback)
+- **Deployment Target:** Docker Compose on AWS EC2 (PostgreSQL + Redis + Spring Boot + Caddy TLS)
+
+## Feature Status
+| Requirement | Status | Notes |
+|---|---|---|
+| M1 Auth, roles, validation, unified error format, `/docs` | Done (Day 1) | JWT HS256, `customer`/`restaurant`/`rider`/`admin`, `POST /api/eval/actors` |
+| M2 Order state machine & idempotent creation | Planned (Day 2) | `V2` migration + `Idempotency-Key` |
+| M3 Rider locations (Redis GEO + 60s offline detection) | Planned (Day 3) | Hot path in Redis + cold batch flush |
+| M4 Async dispatch queue & concurrency safety | Planned (Day 3) | Redis Streams + outbox + Postgres row locks & constraints |
+| M5 Live tracking (SSE) & ETA | Planned (Day 4) | `GET /api/orders/:id/track` + Redis Pub/Sub |
+| M6 Payment webhook (HMAC-SHA256 + replay/idempotency) | Planned (Day 2) | Raw bytes verification |
+| M7 AI support (Groq tool calls + delay classifier) | Planned (Day 4) | Never invents statuses |
+| Bonus: Batching, Surge, Rate Limiting | Planned (Day 5) | 2-order route batching, geohash surge, Redis Lua sliding window |
+| G1 Integration race tests & G2 Simulator | Planned (Day 6) | Testcontainers + 100-rider / 300-order stress run |
+
+## Quick Start (Local)
+
+1. Copy `.env.example` to `.env` and customize values if needed:
+   ```bash
+   cp .env.example .env
+   ```
+2. Start PostgreSQL and Redis:
+   ```bash
+   docker compose up -d
+   ```
+3. Build and run (with Java 21 — no global Maven install needed):
+   ```bash
+   ./mvnw spring-boot:run      # macOS/Linux
+   .\mvnw.cmd spring-boot:run  # Windows PowerShell
+   ```
+   Or build via Docker:
+   ```bash
+   docker build -t tomato-live .
+   ```
+4. Verify:
+   - Liveness: `GET http://localhost:8080/health`
+   - Readiness (Postgres + Redis): `GET http://localhost:8080/ready`
+   - Swagger UI: `http://localhost:8080/docs`
+
+## Environment Variables
+See [`.env.example`](.env.example) for the complete list. Key deployment flags:
+- `SPRING_PROFILES_ACTIVE=prod`
+- `ENABLE_EVAL_HOOKS=true` (enables `POST /api/eval/actors` on the evaluation deployment)
+- `PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test` (set only via runtime env, never committed)
+- `JWT_SECRET` (minimum 32 random bytes)
+- `AI_BASE_URL=https://api.groq.com/openai/v1`, `AI_API_KEY`, `AI_MODEL=llama-3.3-70b-versatile`
+
+## Test Logins
+Seeded demo logins will be added in Day 2 alongside sample restaurants and orders. During evaluation, test actors are created dynamically via `POST /api/eval/actors`.
+
+## AI Usage Log
+See [`AI_USAGE_LOG.md`](AI_USAGE_LOG.md).

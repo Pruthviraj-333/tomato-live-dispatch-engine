@@ -1,0 +1,29 @@
+package com.tomato.live.config;
+
+import java.util.List;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+@ConfigurationProperties(prefix = "app")
+public record AppProperties(
+        Jwt jwt,
+        Eval eval,
+        Payment payment,
+        Ai ai,
+        Dispatch dispatch,
+        Location location,
+        Cors cors
+) {
+    public record Jwt(String secret, long ttlSeconds, String issuer) {}
+
+    public record Eval(boolean enabled) {}
+
+    public record Payment(String webhookSecret, long toleranceSeconds) {}
+
+    public record Ai(String baseUrl, String apiKey, String model, int timeoutSeconds) {}
+
+    public record Dispatch(boolean runWorkerInProcess, int offerTtlSeconds, List<Double> searchRadiiKm) {}
+
+    public record Location(int offlineThresholdSeconds) {}
+
+    public record Cors(List<String> allowedOrigins) {}
+}

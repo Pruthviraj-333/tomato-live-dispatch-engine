@@ -5,6 +5,7 @@ import com.tomato.live.auth.JwtAuthFilter;
 import com.tomato.live.auth.JwtService;
 import com.tomato.live.common.ApiError;
 import com.tomato.live.common.RequestIdFilter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
@@ -64,6 +65,8 @@ public class SecurityConfig {
                         ))
                 )
                 .authorizeHttpRequests(auth -> auth
+                        // SseEmitter completion/timeout triggers an ASYNC dispatch; allow it so JWT isn't re-checked.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 "/health",
                                 "/ready",

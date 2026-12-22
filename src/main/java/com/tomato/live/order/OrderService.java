@@ -7,6 +7,7 @@ import com.tomato.live.auth.AuthenticatedUser;
 import com.tomato.live.auth.UserRole;
 import com.tomato.live.common.AppException;
 import com.tomato.live.location.RedisGeoStore;
+import com.tomato.live.ops.SurgeService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -45,17 +46,20 @@ public class OrderService {
     private final ObjectMapper objectMapper;
     private final TransactionTemplate txTemplate;
     private final ObjectProvider<RedisGeoStore> geoStoreProvider;
+    private final ObjectProvider<SurgeService> surgeServiceProvider;
 
     public OrderService(
             JdbcClient jdbc,
             ObjectMapper objectMapper,
             TransactionTemplate txTemplate,
-            ObjectProvider<RedisGeoStore> geoStoreProvider
+            ObjectProvider<RedisGeoStore> geoStoreProvider,
+            ObjectProvider<SurgeService> surgeServiceProvider
     ) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.txTemplate = txTemplate;
         this.geoStoreProvider = geoStoreProvider;
+        this.surgeServiceProvider = surgeServiceProvider;
     }
 
     public OrderDtos.CreateOrderResult createOrder(
@@ -92,7 +96,7 @@ public class OrderService {
             double dropoffLat = dropoff.lat() != null ? dropoff.lat() : clampLat(restaurant.lat() + DEFAULT_DROPOFF_OFFSET_DEG);
             double dropoffLng = dropoff.lng() != null ? dropoff.lng() : clampLng(restaurant.lng() + DEFAULT_DROPOFF_OFFSET_DEG);
 
-            BigDecimal surgeMultiplier = BigDecimal.ONE.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal surgeMultiplier = resolveSurgeMultiplier(restaurant.geohash());
             BigDecimal total = subtotal.multiply(surgeMultiplier).setScale(2, RoundingMode.HALF_UP);
             UUID orderId = UUID.randomUUID();
             String itemsJson = writeJson(normalizedItems);
@@ -400,6 +404,7 @@ public class OrderService {
         payload.put("pickup_lat", order.pickupLat());
         payload.put("pickup_lng", order.pickupLng());
         payload.put("pickup_geohash", order.pickupGeohash());
+        payload.put("surge_multiplier", order.surgeMultiplier().doubleValue());
         payload.put("attempt", 1);
 
         jdbc.sql("""
@@ -412,7 +417,20 @@ public class OrderService {
                 .update();
     }
 
-    public void insertEvent(
+    private BigDecimal resolveSurgeMultiplier(String geohash) {
+        SurgeService surgeService = surgeServiceProvider.getIfAvailable();
+        if (surgeService == null) {
+            return BigDecimal.ONE.setScale(2, RoundingMode.HALF_UP);
+        }
+        try {
+            return surgeService.getMultiplierForZone(geohash);
+        } catch (Exception ex) {
+            log.debug("Surge lookup failed for zone {}; defaulting to 1.00", geohash, ex);
+            return BigDecimal.ONE.setScale(2, RoundingMode.HALF_UP);
+        }
+    }
+
+    private void insertEvent(
             UUID orderId,
             OrderStatus fromStatus,
             OrderStatus toStatus,

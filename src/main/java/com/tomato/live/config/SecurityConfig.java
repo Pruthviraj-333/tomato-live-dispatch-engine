@@ -5,10 +5,13 @@ import com.tomato.live.auth.JwtAuthFilter;
 import com.tomato.live.auth.JwtService;
 import com.tomato.live.common.ApiError;
 import com.tomato.live.common.RequestIdFilter;
+import com.tomato.live.ratelimit.RateLimitFilter;
+import com.tomato.live.ratelimit.RedisLuaRateLimiter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
@@ -40,9 +43,12 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtService jwtService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            AppProperties properties,
+            ObjectProvider<RedisLuaRateLimiter> rateLimiterProvider
     ) throws Exception {
         JwtAuthFilter jwtAuthFilter = new JwtAuthFilter(jwtService, objectMapper);
+        RedisLuaRateLimiter rateLimiter = rateLimiterProvider.getIfAvailable();
 
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -87,6 +93,15 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+
+        if (rateLimiter != null && properties.rateLimit() != null && properties.rateLimit().enabled()) {
+            // UsernamePasswordAuthenticationFilter is a registered anchor; JwtAuthFilter runs before it,
+            // so SecurityContext already holds the authenticated user_id for per-user keying.
+            http.addFilterAfter(
+                    new RateLimitFilter(rateLimiter, properties, objectMapper),
+                    UsernamePasswordAuthenticationFilter.class
+            );
+        }
 
         return http.build();
     }

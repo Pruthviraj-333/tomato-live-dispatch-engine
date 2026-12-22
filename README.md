@@ -21,7 +21,7 @@ High-concurrency backend for food order dispatch, rider location ingestion, live
 | M5 Live tracking (SSE) & ETA | Implemented | `GET /api/orders/:id/track` SSE + snapshot, Redis Pub/Sub bridge, cached route context, stage-aware ETA, proxy-safe headers |
 | M6 Payment webhook (HMAC-SHA256 + replay/idempotency) | Implemented | Raw-byte constant-time HMAC, ±5m replay window, `webhook_events` dedupe, payment-gated `ACCEPTED` |
 | M7 AI support (Groq tool calls + delay classifier) | Implemented | `POST /api/support/ask` (4 authorized read-only tools + deterministic fallback), admin `GET /api/ops/delays` |
-| Bonus: Batching, Surge, Rate Limiting | Planned | 2-order route batching, geohash surge, Redis Lua sliding window |
+| Bonus: Batching, Surge, Rate Limiting | Implemented | 2-order route batching with shared `batch_id`, geohash surge + starvation-free priority (`GET /api/ops/surge`, `GET /api/surge`), Redis Lua sliding-window rate limiter |
 | G1 Integration race tests & G2 Simulator | Planned | Testcontainers + 100-rider / 300-order stress run |
 
 ## Quick Start (Local)

@@ -1,0 +1,38 @@
+spring:
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  datasource:
+    hikari:
+      maximum-pool-size: 20
+
+app:
+  jwt:
+    secret: integration-test-jwt-secret-with-more-than-32-bytes-length
+    ttl-seconds: 3600
+  eval:
+    enabled: true
+  payment:
+    webhook-secret: whsec_it_local_test
+    tolerance-seconds: 300
+  ai:
+    api-key: ""
+  scheduling:
+    enabled: false
+  dispatch:
+    run-worker-in-process: false
+    offer-ttl-seconds: 30
+    search-radii-km: 3,6,10
+  location:
+    offline-threshold-seconds: 60
+  surge:
+    enabled: true
+    window-minutes: 30
+    max-multiplier: 2.5
+  rate-limit:
+    enabled: true
+    location-per-minute: 120
+    auth-per-minute: 60
+    support-per-minute: 30
+    orders-per-minute: 120
+    default-per-minute: 300

@@ -13,6 +13,7 @@ public final class RedisKeys {
     public static final String RIDERS_DIRTY = "riders:dirty";
     public static final String DISPATCH_STREAM = "dispatch:stream";
     public static final String DISPATCH_GROUP = "dispatch-workers";
+    public static final String DISPATCH_RETRY = "dispatch:retry";
     public static final String TRACK_ORDER_PATTERN = "track:order:*";
 
     private RedisKeys() {}

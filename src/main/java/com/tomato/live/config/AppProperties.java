@@ -21,7 +21,14 @@ public record AppProperties(
 
     public record Ai(String baseUrl, String apiKey, String model, int timeoutSeconds) {}
 
-    public record Dispatch(boolean runWorkerInProcess, int offerTtlSeconds, List<Double> searchRadiiKm) {}
+    public record Dispatch(
+            boolean runWorkerInProcess,
+            int offerTtlSeconds,
+            List<Double> searchRadiiKm,
+            long outboxIntervalMs,
+            long expirySweepMs,
+            long retryDelayMs
+    ) {}
 
     public record Location(int offlineThresholdSeconds, long sweepIntervalMs, long flushIntervalMs) {}
 

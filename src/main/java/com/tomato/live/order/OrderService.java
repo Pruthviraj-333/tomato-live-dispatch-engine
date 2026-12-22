@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tomato.live.auth.AuthenticatedUser;
 import com.tomato.live.auth.UserRole;
 import com.tomato.live.common.AppException;
-import com.tomato.live.common.GeoUtils;
+import com.tomato.live.location.RedisGeoStore;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -24,13 +24,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class OrderService {
 
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
     public static final String TOPIC_DISPATCH_ORDER = "dispatch.order";
     private static final double DEFAULT_DROPOFF_OFFSET_DEG = 0.01;
     private static final TypeReference<List<OrderDtos.OrderItemResponse>> ITEMS_TYPE = new TypeReference<>() {};
@@ -38,11 +44,18 @@ public class OrderService {
     private final JdbcClient jdbc;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate txTemplate;
+    private final ObjectProvider<RedisGeoStore> geoStoreProvider;
 
-    public OrderService(JdbcClient jdbc, ObjectMapper objectMapper, TransactionTemplate txTemplate) {
+    public OrderService(
+            JdbcClient jdbc,
+            ObjectMapper objectMapper,
+            TransactionTemplate txTemplate,
+            ObjectProvider<RedisGeoStore> geoStoreProvider
+    ) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.txTemplate = txTemplate;
+        this.geoStoreProvider = geoStoreProvider;
     }
 
     public OrderDtos.CreateOrderResult createOrder(
@@ -262,6 +275,7 @@ public class OrderService {
                         .update();
                 if (order.assignedRiderId() != null) {
                     decrementRiderLoad(order.assignedRiderId());
+                    removeActiveOrderAfterCommit(order.assignedRiderId(), order.id());
                 }
             }
             case CANCELLED -> {
@@ -306,6 +320,31 @@ public class OrderService {
 
         if (order.assignedRiderId() != null && supersededAccepted > 0) {
             decrementRiderLoad(order.assignedRiderId());
+            removeActiveOrderAfterCommit(order.assignedRiderId(), order.id());
+        }
+    }
+
+    private void removeActiveOrderAfterCommit(UUID riderId, UUID orderId) {
+        RedisGeoStore geoStore = geoStoreProvider.getIfAvailable();
+        if (geoStore == null) {
+            return;
+        }
+        Runnable cleanup = () -> {
+            try {
+                geoStore.removeActiveOrder(riderId, orderId);
+            } catch (Exception ex) {
+                log.warn("Failed to remove active order {} from rider {} in Redis", orderId, riderId, ex);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cleanup.run();
+                }
+            });
+        } else {
+            cleanup.run();
         }
     }
 

@@ -80,6 +80,9 @@ app:
     run-worker-in-process: ${DISPATCH_RUN_WORKER_IN_PROCESS:true}
     offer-ttl-seconds: ${DISPATCH_OFFER_TTL_SECONDS:30}
     search-radii-km: ${DISPATCH_SEARCH_RADII_KM:3,6,10}
+    outbox-interval-ms: ${DISPATCH_OUTBOX_INTERVAL_MS:500}
+    expiry-sweep-ms: ${DISPATCH_EXPIRY_SWEEP_MS:2000}
+    retry-delay-ms: ${DISPATCH_RETRY_DELAY_MS:2000}
   location:
     offline-threshold-seconds: ${LOCATION_OFFLINE_THRESHOLD_SECONDS:60}
     sweep-interval-ms: ${LOCATION_SWEEP_INTERVAL_MS:5000}

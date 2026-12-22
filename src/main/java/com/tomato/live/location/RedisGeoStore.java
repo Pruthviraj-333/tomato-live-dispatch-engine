@@ -253,6 +253,14 @@ public class RedisGeoStore {
         redis.convertAndSend(RedisKeys.trackOrderChannel(orderId), jsonPayload);
     }
 
+    public void addActiveOrder(UUID riderId, UUID orderId) {
+        redis.opsForSet().add(RedisKeys.riderActiveOrders(riderId), orderId.toString());
+    }
+
+    public void removeActiveOrder(UUID riderId, UUID orderId) {
+        redis.opsForSet().remove(RedisKeys.riderActiveOrders(riderId), orderId.toString());
+    }
+
     public int getOfflineThresholdSeconds() {
         return offlineThresholdSeconds;
     }

@@ -143,13 +143,7 @@ public class DispatchWorker implements SmartLifecycle {
             if (staleIds.isEmpty()) {
                 return;
             }
-            List<MapRecord<String, Object, Object>> claimed = redis.opsForStream().claim(
-                    RedisKeys.DISPATCH_STREAM,
-                    RedisKeys.DISPATCH_GROUP,
-                    consumerName,
-                    PENDING_MIN_IDLE,
-                    staleIds.toArray(RecordId[]::new)
-            );
+        List<MapRecord<String, Object, Object>> claimed = claimPending(staleIds);
             if (claimed != null) {
                 for (MapRecord<String, Object, Object> record : claimed) {
                     processRecord(record);
@@ -158,6 +152,17 @@ public class DispatchWorker implements SmartLifecycle {
         } catch (Exception ex) {
             log.debug("Pending message reclaim failed", ex);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<MapRecord<String, Object, Object>> claimPending(List<RecordId> staleIds) {
+        return (List<MapRecord<String, Object, Object>>) (List<?>) redis.opsForStream().claim(
+                RedisKeys.DISPATCH_STREAM,
+                RedisKeys.DISPATCH_GROUP,
+                consumerName,
+                PENDING_MIN_IDLE,
+                staleIds.toArray(RecordId[]::new)
+        );
     }
 
     void processRecord(MapRecord<String, Object, Object> record) {

@@ -20,7 +20,7 @@ High-concurrency backend for food order dispatch, rider location ingestion, live
 | M4 Async dispatch queue & concurrency safety | Implemented | Outbox + Redis Streams worker, 30s offer timeout, canonical lock order, partial unique index, retry ZSET |
 | M5 Live tracking (SSE) & ETA | Implemented | `GET /api/orders/:id/track` SSE + snapshot, Redis Pub/Sub bridge, cached route context, stage-aware ETA, proxy-safe headers |
 | M6 Payment webhook (HMAC-SHA256 + replay/idempotency) | Implemented | Raw-byte constant-time HMAC, ±5m replay window, `webhook_events` dedupe, payment-gated `ACCEPTED` |
-| M7 AI support (Groq tool calls + delay classifier) | Planned | Grounded in live order state, never invents statuses |
+| M7 AI support (Groq tool calls + delay classifier) | Implemented | `POST /api/support/ask` (4 authorized read-only tools + deterministic fallback), admin `GET /api/ops/delays` |
 | Bonus: Batching, Surge, Rate Limiting | Planned | 2-order route batching, geohash surge, Redis Lua sliding window |
 | G1 Integration race tests & G2 Simulator | Planned | Testcontainers + 100-rider / 300-order stress run |
 

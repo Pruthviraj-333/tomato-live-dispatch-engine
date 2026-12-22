@@ -1,0 +1,18 @@
+{$APP_DOMAIN::80} {
+	encode gzip zstd
+
+	# Disable response buffering for SSE live tracking streams.
+	@sse path /api/orders/*/track
+	handle @sse {
+		reverse_proxy app:8080 {
+			flush_interval -1
+			transport http {
+				read_timeout 10m
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
+}

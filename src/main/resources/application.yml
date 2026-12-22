@@ -87,6 +87,9 @@ app:
     offline-threshold-seconds: ${LOCATION_OFFLINE_THRESHOLD_SECONDS:60}
     sweep-interval-ms: ${LOCATION_SWEEP_INTERVAL_MS:5000}
     flush-interval-ms: ${LOCATION_FLUSH_INTERVAL_MS:30000}
+  tracking:
+    sse-timeout-ms: ${TRACKING_SSE_TIMEOUT_MS:300000}
+    heartbeat-interval-ms: ${TRACKING_HEARTBEAT_INTERVAL_MS:15000}
   scheduling:
     enabled: ${APP_SCHEDULING_ENABLED:true}
   cors:

@@ -43,6 +43,7 @@ class DispatchServiceGuardsTest {
                 new AppProperties.Ai("https://api.groq.com/openai/v1", "", "llama-3.3-70b-versatile", 10),
                 new AppProperties.Dispatch(true, 30, List.of(3.0, 6.0, 10.0), 500, 2000, 2000),
                 new AppProperties.Location(60, 5000, 30000),
+                new AppProperties.Tracking(300000, 15000),
                 new AppProperties.Cors(List.of("*"))
         );
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());

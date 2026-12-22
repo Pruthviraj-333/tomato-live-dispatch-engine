@@ -242,6 +242,7 @@ public class OrderService {
         if (target == OrderStatus.READY) {
             enqueueDispatchOutbox(order);
         }
+        publishStatusEventAfterCommit(orderId, target, order.assignedRiderId());
 
         return fetchOrderWithEvents(orderId);
     }
@@ -345,6 +346,40 @@ public class OrderService {
             });
         } else {
             cleanup.run();
+        }
+    }
+
+    private void publishStatusEventAfterCommit(UUID orderId, OrderStatus status, UUID riderId) {
+        RedisGeoStore geoStore = geoStoreProvider.getIfAvailable();
+        if (geoStore == null) {
+            return;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", "status");
+        payload.put("order_id", orderId.toString());
+        payload.put("status", status.name());
+        if (riderId != null) {
+            payload.put("rider_id", riderId.toString());
+        }
+        payload.put("timestamp", Instant.now().toString());
+        String json = writeJson(payload);
+
+        Runnable publish = () -> {
+            try {
+                geoStore.publishOrderEvent(orderId, json);
+            } catch (Exception ex) {
+                log.warn("Failed to publish status event for order {}", orderId, ex);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publish.run();
+                }
+            });
+        } else {
+            publish.run();
         }
     }
 

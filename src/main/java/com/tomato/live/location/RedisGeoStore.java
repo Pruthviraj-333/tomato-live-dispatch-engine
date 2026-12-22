@@ -253,6 +253,10 @@ public class RedisGeoStore {
         redis.convertAndSend(RedisKeys.trackOrderChannel(orderId), jsonPayload);
     }
 
+    public void publishOrderEvent(UUID orderId, String jsonPayload) {
+        redis.convertAndSend(RedisKeys.trackOrderChannel(orderId), jsonPayload);
+    }
+
     public void addActiveOrder(UUID riderId, UUID orderId) {
         redis.opsForSet().add(RedisKeys.riderActiveOrders(riderId), orderId.toString());
     }

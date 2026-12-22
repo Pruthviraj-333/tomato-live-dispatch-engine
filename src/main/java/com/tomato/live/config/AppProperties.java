@@ -11,6 +11,7 @@ public record AppProperties(
         Ai ai,
         Dispatch dispatch,
         Location location,
+        Tracking tracking,
         Cors cors
 ) {
     public record Jwt(String secret, long ttlSeconds, String issuer) {}
@@ -31,6 +32,8 @@ public record AppProperties(
     ) {}
 
     public record Location(int offlineThresholdSeconds, long sweepIntervalMs, long flushIntervalMs) {}
+
+    public record Tracking(long sseTimeoutMs, long heartbeatIntervalMs) {}
 
     public record Cors(List<String> allowedOrigins) {}
 }

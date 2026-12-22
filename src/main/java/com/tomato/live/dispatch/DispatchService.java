@@ -140,9 +140,9 @@ public class DispatchService {
                     null,
                     now
             ));
-            log.info("Offered order {} to rider {} (offer={}, attempt={}, dist={}km)",
+            log.info("Offered order {} to rider {} (offer={}, attempt={}, dist={}km, batched={})",
                     orderId, candidate.riderId(), created.offerId(), created.attemptNo(),
-                    String.format("%.2f", candidate.distanceKm()));
+                    String.format("%.2f", candidate.distanceKm()), candidate.isBatched());
         } else if (created.outcome() == DispatchOutcome.NO_RIDER_AVAILABLE) {
             queueSupport.scheduleRetry(orderId, now.plusMillis(retryDelayMs));
         }
@@ -154,7 +154,7 @@ public class DispatchService {
         Instant now = clock.instant();
 
         List<DispatchDtos.RiderOfferItem> items = jdbc.sql("""
-                SELECT id, order_id, attempt_no, distance_km, expires_at
+                SELECT id, order_id, attempt_no, distance_km, is_batched, expires_at
                 FROM dispatch_offers
                 WHERE rider_id = :riderId
                   AND status = 'OFFERED'
@@ -168,6 +168,7 @@ public class DispatchService {
                         rs.getObject("order_id", UUID.class),
                         rs.getInt("attempt_no"),
                         (Double) rs.getObject("distance_km"),
+                        rs.getBoolean("is_batched"),
                         rs.getTimestamp("expires_at").toInstant()
                 ))
                 .list();
@@ -259,7 +260,7 @@ public class DispatchService {
                 .orElseThrow(() -> AppException.notFound("ORDER_NOT_FOUND", "Order not found"));
 
         OfferLockRow offer = jdbc.sql("""
-                SELECT id, order_id, rider_id, status, expires_at, attempt_no
+                SELECT id, order_id, rider_id, status, expires_at, attempt_no, is_batched
                 FROM dispatch_offers
                 WHERE id = :offerId
                 FOR UPDATE
@@ -271,7 +272,8 @@ public class DispatchService {
                         rs.getObject("rider_id", UUID.class),
                         rs.getString("status"),
                         rs.getTimestamp("expires_at").toInstant(),
-                        rs.getInt("attempt_no")
+                        rs.getInt("attempt_no"),
+                        rs.getBoolean("is_batched")
                 ))
                 .optional()
                 .orElseThrow(() -> AppException.notFound("OFFER_NOT_FOUND", "Dispatch offer not found"));
@@ -325,7 +327,27 @@ public class DispatchService {
             ));
         }
 
+        // Safe under the rider row lock acquired above: serializes batching against sibling updates.
+        Optional<BatchingScorer.ActiveOrderRoute> siblingOrder = rider.activeOrderCount() > 0
+                ? findActiveOrderRoute(riderId, orderId)
+                : Optional.empty();
+        UUID assignedBatchId = null;
+        boolean batched = false;
         int etaSeconds = estimateInitialEta(riderId, order, now);
+
+        if (siblingOrder.isPresent()) {
+            BatchingScorer.ActiveOrderRoute sibling = siblingOrder.get();
+            BatchingScorer.OrderRoute incoming = new BatchingScorer.OrderRoute(
+                    order.pickupLat(), order.pickupLng(), order.dropoffLat(), order.dropoffLng()
+            );
+            BatchingScorer.BatchDecision decision = BatchingScorer.evaluate(sibling, incoming);
+            assignedBatchId = sibling.batchId() != null ? sibling.batchId() : UUID.randomUUID();
+            batched = true;
+            if (decision.combinedRouteKm() > 0) {
+                etaSeconds = GeoUtils.estimateEtaSeconds(decision.combinedRouteKm(), null);
+            }
+        }
+
         try {
             int offerUpdated = jdbc.sql("""
                     UPDATE dispatch_offers
@@ -340,6 +362,7 @@ public class DispatchService {
                     UPDATE orders
                     SET assigned_rider_id = :riderId,
                         eta_seconds = :etaSeconds,
+                        batch_id = :batchId,
                         updated_at = :now
                     WHERE id = :orderId
                       AND assigned_rider_id IS NULL
@@ -347,9 +370,23 @@ public class DispatchService {
                     """)
                     .param("riderId", riderId)
                     .param("etaSeconds", etaSeconds)
+                    .param("batchId", assignedBatchId)
                     .param("now", Timestamp.from(now))
                     .param("orderId", orderId)
                     .update();
+
+            if (batched && siblingOrder.isPresent()) {
+                jdbc.sql("""
+                        UPDATE orders
+                        SET batch_id = :batchId, updated_at = :now
+                        WHERE id = :siblingId AND assigned_rider_id = :riderId
+                        """)
+                        .param("batchId", assignedBatchId)
+                        .param("now", Timestamp.from(now))
+                        .param("siblingId", siblingOrder.get().orderId())
+                        .param("riderId", riderId)
+                        .update();
+            }
 
             int riderUpdated = jdbc.sql("""
                     UPDATE riders
@@ -370,17 +407,25 @@ public class DispatchService {
             ));
         }
 
+        Map<String, Object> acceptMeta = new LinkedHashMap<>();
+        acceptMeta.put("offer_id", offerId.toString());
+        acceptMeta.put("rider_id", riderId.toString());
+        acceptMeta.put("eta_seconds", etaSeconds);
+        acceptMeta.put("is_batched", batched);
+        if (assignedBatchId != null) {
+            acceptMeta.put("batch_id", assignedBatchId.toString());
+        }
         insertOrderEvent(
                 orderId,
                 OrderStatus.READY,
                 actor.userId(),
                 actor.role().toJson(),
-                "Rider accepted dispatch offer",
-                Map.of("offer_id", offerId.toString(), "rider_id", riderId.toString(), "eta_seconds", etaSeconds)
+                batched ? "Rider accepted batched dispatch offer" : "Rider accepted dispatch offer",
+                acceptMeta
         );
 
         return AcceptTxResult.ok(new DispatchDtos.AcceptOfferResponse(
-                offerId, orderId, riderId, "ACCEPTED", etaSeconds, now
+                offerId, orderId, riderId, "ACCEPTED", etaSeconds, batched, assignedBatchId, now
         ));
     }
 
@@ -420,7 +465,7 @@ public class DispatchService {
                     .orElseThrow(() -> AppException.notFound("ORDER_NOT_FOUND", "Order not found"));
 
             OfferLockRow offer = jdbc.sql("""
-                    SELECT id, order_id, rider_id, status, expires_at, attempt_no
+                    SELECT id, order_id, rider_id, status, expires_at, attempt_no, is_batched
                     FROM dispatch_offers
                     WHERE id = :offerId
                     FOR UPDATE
@@ -432,7 +477,8 @@ public class DispatchService {
                             rs.getObject("rider_id", UUID.class),
                             rs.getString("status"),
                             rs.getTimestamp("expires_at").toInstant(),
-                            rs.getInt("attempt_no")
+                            rs.getInt("attempt_no"),
+                            rs.getBoolean("is_batched")
                     ))
                     .optional()
                     .orElseThrow(() -> AppException.notFound("OFFER_NOT_FOUND", "Dispatch offer not found"));
@@ -578,7 +624,7 @@ public class DispatchService {
                             id, order_id, rider_id, attempt_no, status, distance_km, is_batched, offered_at, expires_at
                         )
                         VALUES (
-                            :id, :orderId, :riderId, :attemptNo, 'OFFERED', :distanceKm, FALSE, :offeredAt, :expiresAt
+                            :id, :orderId, :riderId, :attemptNo, 'OFFERED', :distanceKm, :isBatched, :offeredAt, :expiresAt
                         )
                         """)
                         .param("id", offerId)
@@ -586,23 +632,27 @@ public class DispatchService {
                         .param("riderId", candidate.riderId())
                         .param("attemptNo", attemptNo)
                         .param("distanceKm", candidate.distanceKm())
+                        .param("isBatched", candidate.isBatched())
                         .param("offeredAt", Timestamp.from(now))
                         .param("expiresAt", Timestamp.from(expiresAt))
                         .update();
 
+                Map<String, Object> offerMeta = new LinkedHashMap<>();
+                offerMeta.put("offer_id", offerId.toString());
+                offerMeta.put("rider_id", candidate.riderId().toString());
+                offerMeta.put("attempt_no", attemptNo);
+                offerMeta.put("distance_km", candidate.distanceKm());
+                offerMeta.put("is_batched", candidate.isBatched());
+                offerMeta.put("expires_at", expiresAt.toString());
                 insertOrderEvent(
                         orderId,
                         OrderStatus.READY,
                         null,
                         "system",
-                        "Dispatch offer sent to rider",
-                        Map.of(
-                                "offer_id", offerId.toString(),
-                                "rider_id", candidate.riderId().toString(),
-                                "attempt_no", attemptNo,
-                                "distance_km", candidate.distanceKm(),
-                                "expires_at", expiresAt.toString()
-                        )
+                        candidate.isBatched()
+                                ? "Batched dispatch offer sent to rider"
+                                : "Dispatch offer sent to rider",
+                        offerMeta
                 );
 
                 return new OfferCreationResult(DispatchOutcome.OFFERED, offerId, attemptNo);
@@ -661,14 +711,69 @@ public class DispatchService {
                     })
                     .list();
 
-            Optional<RiderCandidateSelector.RiderCandidate> best =
-                    RiderCandidateSelector.selectBest(enriched, excludedRiders);
-            if (best.isPresent()) {
-                RiderCandidateSelector.RiderCandidate selected = best.get();
-                return Optional.of(new ChosenCandidate(selected.riderId(), selected.distanceKm()));
+            // 1. Prefer idle riders first for fastest direct delivery.
+            List<RiderCandidateSelector.RiderCandidate> idleCandidates = enriched.stream()
+                    .filter(c -> c.activeOrderCount() == 0)
+                    .toList();
+            Optional<RiderCandidateSelector.RiderCandidate> bestIdle =
+                    RiderCandidateSelector.selectBest(idleCandidates, excludedRiders);
+            if (bestIdle.isPresent()) {
+                RiderCandidateSelector.RiderCandidate selected = bestIdle.get();
+                return Optional.of(new ChosenCandidate(selected.riderId(), selected.distanceKm(), false));
+            }
+
+            // 2. Fall back to route-compatible 2-order batching for riders with spare capacity.
+            BatchingScorer.OrderRoute incomingRoute = new BatchingScorer.OrderRoute(
+                    order.pickupLat(), order.pickupLng(), order.dropoffLat(), order.dropoffLng()
+            );
+            ChosenCandidate bestBatch = null;
+            double bestDetourKm = Double.MAX_VALUE;
+            for (RiderCandidateSelector.RiderCandidate candidate : enriched) {
+                if (candidate.activeOrderCount() != 1
+                        || candidate.capacity() < 2
+                        || !RiderCandidateSelector.isEligible(candidate, excludedRiders)) {
+                    continue;
+                }
+                Optional<BatchingScorer.ActiveOrderRoute> active =
+                        findActiveOrderRoute(candidate.riderId(), order.id());
+                if (active.isEmpty()) {
+                    continue;
+                }
+                BatchingScorer.BatchDecision decision = BatchingScorer.evaluate(active.get(), incomingRoute);
+                if (decision.eligible() && decision.addedDetourKm() < bestDetourKm) {
+                    bestDetourKm = decision.addedDetourKm();
+                    bestBatch = new ChosenCandidate(candidate.riderId(), candidate.distanceKm(), true);
+                }
+            }
+            if (bestBatch != null) {
+                return Optional.of(bestBatch);
             }
         }
         return Optional.empty();
+    }
+
+    private Optional<BatchingScorer.ActiveOrderRoute> findActiveOrderRoute(UUID riderId, UUID excludeOrderId) {
+        return jdbc.sql("""
+                SELECT id, status, batch_id, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng
+                FROM orders
+                WHERE assigned_rider_id = :riderId
+                  AND id <> :excludeOrderId
+                  AND status IN ('READY', 'PICKED_UP')
+                ORDER BY ready_at ASC NULLS LAST
+                LIMIT 1
+                """)
+                .param("riderId", riderId)
+                .param("excludeOrderId", excludeOrderId)
+                .query((rs, rowNum) -> new BatchingScorer.ActiveOrderRoute(
+                        rs.getObject("id", UUID.class),
+                        OrderStatus.valueOf(rs.getString("status")),
+                        rs.getObject("batch_id", UUID.class),
+                        rs.getDouble("pickup_lat"),
+                        rs.getDouble("pickup_lng"),
+                        rs.getDouble("dropoff_lat"),
+                        rs.getDouble("dropoff_lng")
+                ))
+                .optional();
     }
 
     private Set<UUID> findExcludedRiderIds(UUID orderId, Instant now) {
@@ -818,7 +923,7 @@ public class DispatchService {
         LOCKED_BY_OTHER
     }
 
-    private record ChosenCandidate(UUID riderId, double distanceKm) {}
+    private record ChosenCandidate(UUID riderId, double distanceKm, boolean isBatched) {}
 
     private record OfferCreationResult(DispatchOutcome outcome, UUID offerId, int attemptNo) {
         static OfferCreationResult of(DispatchOutcome outcome) {
@@ -836,7 +941,8 @@ public class DispatchService {
             UUID riderId,
             String status,
             Instant expiresAt,
-            int attemptNo
+            int attemptNo,
+            boolean isBatched
     ) {}
 
     private record OrderSnapshot(

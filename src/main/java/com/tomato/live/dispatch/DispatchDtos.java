@@ -18,6 +18,7 @@ public final class DispatchDtos {
             @JsonProperty("order_id") UUID orderId,
             @JsonProperty("attempt_no") int attemptNo,
             @JsonProperty("distance_km") Double distanceKm,
+            @JsonProperty("is_batched") boolean isBatched,
             @JsonProperty("expires_at") Instant expiresAt
     ) {}
 
@@ -29,6 +30,8 @@ public final class DispatchDtos {
             @JsonProperty("rider_id") UUID riderId,
             String status,
             @JsonProperty("eta_seconds") int etaSeconds,
+            @JsonProperty("is_batched") boolean isBatched,
+            @JsonProperty("batch_id") UUID batchId,
             @JsonProperty("assigned_at") Instant assignedAt
     ) {}
 

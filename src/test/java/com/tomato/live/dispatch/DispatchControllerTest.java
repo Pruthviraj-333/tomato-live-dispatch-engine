@@ -62,7 +62,7 @@ class DispatchControllerTest {
 
         when(dispatchService.getRiderOffers(eq(riderId), any()))
                 .thenReturn(new DispatchDtos.RiderOffersResponse(List.of(
-                        new DispatchDtos.RiderOfferItem(offerId, orderId, 1, 0.42, expiresAt)
+                        new DispatchDtos.RiderOfferItem(offerId, orderId, 1, 0.42, false, expiresAt)
                 )));
 
         mockMvc.perform(get("/api/riders/" + riderId + "/offers")
@@ -81,7 +81,7 @@ class DispatchControllerTest {
 
         when(dispatchService.acceptOffer(eq(riderId), eq(offerId), any()))
                 .thenReturn(new DispatchDtos.AcceptOfferResponse(
-                        offerId, orderId, riderId, "ACCEPTED", 600, Instant.parse("2026-12-22T12:00:05Z")
+                        offerId, orderId, riderId, "ACCEPTED", 600, false, null, Instant.parse("2026-12-22T12:00:05Z")
                 ));
 
         mockMvc.perform(post("/api/riders/" + riderId + "/offers/" + offerId + "/accept")

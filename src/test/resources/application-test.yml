@@ -19,3 +19,7 @@ app:
     tolerance-seconds: 300
   scheduling:
     enabled: false
+  surge:
+    enabled: false
+  rate-limit:
+    enabled: false

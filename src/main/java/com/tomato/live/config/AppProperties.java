@@ -12,6 +12,8 @@ public record AppProperties(
         Dispatch dispatch,
         Location location,
         Tracking tracking,
+        Surge surge,
+        RateLimit rateLimit,
         Cors cors
 ) {
     public record Jwt(String secret, long ttlSeconds, String issuer) {}
@@ -34,6 +36,17 @@ public record AppProperties(
     public record Location(int offlineThresholdSeconds, long sweepIntervalMs, long flushIntervalMs) {}
 
     public record Tracking(long sseTimeoutMs, long heartbeatIntervalMs) {}
+
+    public record Surge(boolean enabled, int windowMinutes, double maxMultiplier) {}
+
+    public record RateLimit(
+            boolean enabled,
+            int locationPerMinute,
+            int authPerMinute,
+            int supportPerMinute,
+            int ordersPerMinute,
+            int defaultPerMinute
+    ) {}
 
     public record Cors(List<String> allowedOrigins) {}
 }

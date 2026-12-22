@@ -90,6 +90,17 @@ app:
   tracking:
     sse-timeout-ms: ${TRACKING_SSE_TIMEOUT_MS:300000}
     heartbeat-interval-ms: ${TRACKING_HEARTBEAT_INTERVAL_MS:15000}
+  surge:
+    enabled: ${SURGE_ENABLED:true}
+    window-minutes: ${SURGE_WINDOW_MINUTES:30}
+    max-multiplier: ${SURGE_MAX_MULTIPLIER:2.5}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    location-per-minute: ${RATE_LIMIT_LOCATION_PER_MIN:120}
+    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MIN:60}
+    support-per-minute: ${RATE_LIMIT_SUPPORT_PER_MIN:30}
+    orders-per-minute: ${RATE_LIMIT_ORDERS_PER_MIN:120}
+    default-per-minute: ${RATE_LIMIT_DEFAULT_PER_MIN:300}
   scheduling:
     enabled: ${APP_SCHEDULING_ENABLED:true}
   cors:

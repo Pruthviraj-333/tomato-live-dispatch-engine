@@ -29,6 +29,8 @@ class WebhookSignatureVerifierTest {
                 new AppProperties.Dispatch(true, 30, List.of(3.0, 6.0, 10.0), 500, 2000, 2000),
                 new AppProperties.Location(60, 5000, 30000),
                 new AppProperties.Tracking(300000, 15000),
+                new AppProperties.Surge(false, 30, 2.5),
+                new AppProperties.RateLimit(false, 120, 60, 30, 120, 300),
                 new AppProperties.Cors(List.of("*"))
         );
         return new WebhookSignatureVerifier(props, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
